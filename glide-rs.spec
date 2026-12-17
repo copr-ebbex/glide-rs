@@ -2,8 +2,8 @@
 %global appid    net.base_art.Glide
 
 Name:           glide-rs
-Version:        0.6.9
-Release:        3%{?dist}
+Version:        0.6.10
+Release:        2%{?dist}
 Summary:        Minimalistic media player based on GStreamer and GTK4
 
 License:        MIT
@@ -14,10 +14,12 @@ Source0:        %{url}/archive/%{version}/%{name}-%{version}.tar.gz
 Source1:        %{name}-%{version}-vendor.tar.xz
 
 # A size request on the video widget is a *minimum* size, so a video taller
-# than the screen cannot shrink and is clipped in fullscreen. Not yet sent
-# upstream.
-Patch0:         0001-Do-not-force-the-video-widget-to-the-video-s-own-siz.patch
+# than the screen cannot shrink and is clipped in fullscreen; ask the window
+# for a default size instead. Not yet sent upstream. Exported from the
+# fix/video-widget-size-request branch of https://github.com/eb4x/glide.
+Patch0:         0001-Resize-the-window-to-the-video-instead-of-forcing-th.patch
 # Local preference: bare arrow and page keys seek by mpv's default steps.
+# Exported from the feat/arrow-key-seek branch of the same fork.
 Patch1:         0002-Bind-the-bare-arrow-and-page-keys-to-mpv-s-seek-step.patch
 # The position label formatted the playback rate as "1.25.x".
 Patch2:         0003-Print-the-playback-rate-as-1.25x-not-1.25.x.patch
@@ -80,9 +82,10 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/%{appid}.desktop
 sink=$(strings %{buildroot}%{_bindir}/%{origname} | grep -c gtk4paintablesink || :)
 test "$sink" -ge 1
 
-# Patch0: no size request survives on the video widget. Positive control
-# first, so the count below cannot pass by grepping a file that moved.
-grep -q video_renderer src/ui_context.rs
+# Patch0: the window gets a default size, and no size request survives on
+# the video widget. Positive control first, so the count below cannot pass by
+# grepping a file that moved.
+grep -q set_default_size src/ui_context.rs
 sizereq=$(cat src/*.rs | grep -c set_size_request || :)
 test "$sizereq" -eq 0
 
@@ -116,6 +119,13 @@ test "$straydot" -eq 0
 %{_metainfodir}/%{appid}.metainfo.xml
 
 %changelog
+* Thu Dec 17 2026 Erik Berg <fedora@slipsprogrammor.no> - 0.6.10-2
+- Update to 0.6.10
+- Patch0: rebased onto 0.6.10's resize code; the window now gets the scaled
+  video size as a default size rather than the widget a minimum size
+- 0.6.10-1 was built from a branch missing 0.6.9-3 and shipped without
+  Patch2; this restores it
+
 * Wed Sep 09 2026 Erik Berg <fedora@slipsprogrammor.no> - 0.6.9-3
 - Fix Patch1: the seek action declared an int64 parameter, but a detailed
   action name parses a bare integer as int32, so GTK refused every

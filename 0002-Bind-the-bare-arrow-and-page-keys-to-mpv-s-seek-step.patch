@@ -26,7 +26,7 @@ The shortcuts window is updated to match.
  3 files changed, 65 insertions(+), 8 deletions(-)
 
 diff --git a/data/net.base_art.Glide.ui b/data/net.base_art.Glide.ui
-index 75d5535..f67c358 100644
+index d1e0ed0..3322a84 100644
 --- a/data/net.base_art.Glide.ui
 +++ b/data/net.base_art.Glide.ui
 @@ -280,14 +280,38 @@ audio-volume-medium-symbolic</property>
@@ -89,10 +89,10 @@ index 75d5535..f67c358 100644
                </object>
              </child>
 diff --git a/src/main.rs b/src/main.rs
-index b25d9c2..c990050 100644
+index 2f0b540..b7bc846 100644
 --- a/src/main.rs
 +++ b/src/main.rs
-@@ -61,6 +61,7 @@ struct VideoPlayer {
+@@ -65,6 +65,7 @@ struct VideoPlayer {
      seek_forward_action: gio::SimpleAction,
      drag_seek_forward_action: gio::SimpleAction,
      seek_backward_action: gio::SimpleAction,
@@ -100,7 +100,7 @@ index b25d9c2..c990050 100644
      subtitle_action: gio::SimpleAction,
      audio_visualization_action: gio::SimpleAction,
      audio_track_action: gio::SimpleAction,
-@@ -131,6 +132,13 @@ impl VideoPlayer {
+@@ -136,6 +137,13 @@ impl VideoPlayer {
          let seek_backward_action = gio::SimpleAction::new_stateful("seek-backward", None, &false.to_variant());
          gtk_app.add_action(&seek_backward_action);
  
@@ -114,7 +114,7 @@ index b25d9c2..c990050 100644
          let open_media_action = gio::SimpleAction::new("open-media", None);
          gtk_app.add_action(&open_media_action);
  
-@@ -251,6 +259,7 @@ impl VideoPlayer {
+@@ -256,6 +264,7 @@ impl VideoPlayer {
              seek_forward_action,
              drag_seek_forward_action,
              seek_backward_action,
@@ -122,7 +122,7 @@ index b25d9c2..c990050 100644
              subtitle_action,
              audio_visualization_action,
              audio_track_action,
-@@ -324,6 +333,22 @@ impl VideoPlayer {
+@@ -330,6 +339,22 @@ impl VideoPlayer {
              });
          });
  
@@ -146,7 +146,7 @@ index b25d9c2..c990050 100644
              with_video_player!(video_player {
                      video_player.player.decrease_volume();
 diff --git a/src/ui_context.rs b/src/ui_context.rs
-index 9aca96e..21ed32e 100644
+index 43574bb..3909ee1 100644
 --- a/src/ui_context.rs
 +++ b/src/ui_context.rs
 @@ -190,6 +190,13 @@ impl UIContext {
