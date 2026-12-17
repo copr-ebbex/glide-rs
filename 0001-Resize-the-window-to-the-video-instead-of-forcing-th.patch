@@ -1,0 +1,79 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Erik Berg <github@slipsprogrammor.no>
+Date: Thu, 17 Dec 2026 15:03:16 +0100
+Subject: [PATCH] Resize the window to the video instead of forcing the
+ widget's size
+
+resize_video_renderer() called gtk_widget_set_size_request() on the
+GtkPicture, since 0.6.10 with the video's size scaled down to about 55%
+of the monitor's area. But a size request is a *minimum*: the widget
+may grow, but never get smaller than that. So a video bigger than the
+screen could not be scaled down to fit. A 1080x1920 portrait video on a
+1920x1080 monitor still demands about 800x1420 after the scaling, and
+in fullscreen its top and bottom are cut off.
+
+Keep the scaled size, but ask the window for it as a new default size
+instead. A default size is only a wish: the user can still make the
+window smaller, and GTK keeps it within the screen. The header bar sits
+above the video, so its height is added. From there, can-shrink (on by
+default) lets the picture get smaller, and content-fit=contain (the
+default) keeps the aspect ratio by adding black bars. Nothing is done
+while fullscreen or maximized, since the window's size is not ours to
+pick then.
+
+Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/main.rs       |  2 +-
+ src/ui_context.rs | 18 ++++++++++++++----
+ 2 files changed, 15 insertions(+), 5 deletions(-)
+
+diff --git a/src/main.rs b/src/main.rs
+index 2f0b540..f6fb55d 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -662,7 +662,7 @@ impl VideoPlayer {
+     }
+ 
+     pub fn video_dimensions_changed(&self, width: u32, height: u32) {
+-        self.ui_context.resize_video_renderer(width, height);
++        self.ui_context.resize_window_to_video(width, height);
+     }
+ 
+     pub fn media_info_updated(&self) {
+diff --git a/src/ui_context.rs b/src/ui_context.rs
+index 43574bb..788617f 100644
+--- a/src/ui_context.rs
++++ b/src/ui_context.rs
+@@ -512,8 +512,12 @@ impl UIContext {
+         self.video_renderer.set_paintable(Some(paintable));
+     }
+ 
+-    pub fn resize_video_renderer(&self, width: u32, height: u32) {
+-        let surface = self.window.surface().unwrap();
++    pub fn resize_window_to_video(&self, width: u32, height: u32) {
++        let window = &self.window;
++        if window.is_fullscreen() || window.is_maximized() {
++            return;
++        }
++        let surface = window.surface().unwrap();
+         if let Some(monitor) = self.video_renderer.display().monitor_at_surface(&surface) {
+             let hidpi_scale = self.video_renderer.scale_factor() as f64;
+ 
+@@ -534,8 +538,14 @@ impl UIContext {
+             let natural_height = video_height * target_scale;
+ 
+             if natural_width > 0.0 && natural_height > 0.0 {
+-                self.video_renderer
+-                    .set_size_request(natural_width as i32, natural_height as i32);
++                // The header bar sits above the video, so make room for it too.
++                let (_, header_bar_size) = self.header_bar.preferred_size();
++                // A default size is only a wish: the user can still make the
++                // window smaller, and GTK keeps it within the screen.
++                window.set_default_size(
++                    natural_width as i32,
++                    natural_height as i32 + header_bar_size.height(),
++                );
+             }
+         }
+     }
