@@ -3,7 +3,7 @@
 
 Name:           glide-rs
 Version:        0.6.10
-Release:        2%{?dist}
+Release:        3%{?dist}
 Summary:        Minimalistic media player based on GStreamer and GTK4
 
 License:        MIT
@@ -23,6 +23,16 @@ Patch0:         0001-Resize-the-window-to-the-video-instead-of-forcing-th.patch
 Patch1:         0002-Bind-the-bare-arrow-and-page-keys-to-mpv-s-seek-step.patch
 # The position label formatted the playback rate as "1.25.x".
 Patch2:         0003-Print-the-playback-rate-as-1.25x-not-1.25.x.patch
+# The error report derived decoder names from element names, which are lower
+# case (varenderd129h264dec for the factory varenderD129h264dec). Exported from
+# the fix/debug-infos-factory-name branch of the same fork.
+Patch3:         0004-debug_infos-Report-decoder-factory-names.patch
+# With two GPUs, VA decoders on the first render node outrank those on the one
+# GTK renders on; frames are then copied through the CPU and playback crashes
+# with "Failed to upload buffer". Ask EGL for GTK's render node and rank VA
+# decoders by it. Exported from the fix/va-decoder-gl-device-ffi branch.
+Patch4:         0005-channel_player-Prefer-VA-decoders-on-the-GL-device.patch
+Patch5:         0006-va_device-Raise-VA-decoders-on-the-GL-device-to-prim.patch
 
 BuildRequires:  cargo-rpm-macros >= 24
 BuildRequires:  meson
@@ -38,6 +48,8 @@ BuildRequires:  pkgconfig(gstreamer-video-1.0) >= 1.20
 BuildRequires:  pkgconfig(gstreamer-pbutils-1.0) >= 1.20
 # build.rs emits -lX11 for linux targets
 BuildRequires:  pkgconfig(x11)
+# Patch4 links libEGL directly
+BuildRequires:  pkgconfig(egl)
 
 Requires:       hicolor-icon-theme
 Requires:       gstreamer1-plugins-good%{?_isa}
@@ -110,6 +122,22 @@ grep -q 'playback_rate:.2' src/main.rs
 straydot=$(grep -c '{playback_rate}\.x' src/main.rs || :)
 test "$straydot" -eq 0
 
+# Patch3: decoders are reported by factory name, not a trimmed element name.
+grep -q 'gst_element_name: factory.name()' src/debug_infos.rs
+trimmed=$(grep -c 'element_name.pop' src/debug_infos.rs || :)
+test "$trimmed" -eq 0
+
+# Patch4/5: the render node lookup is compiled in, which needs the wayland or
+# x11egl cargo feature (cargo-build.py enables both), and the binary links
+# libEGL. Without the features the lookup compiles to a stub that returns None
+# and nothing fails until a two-GPU machine crashes again.
+eglq=$(strings %{buildroot}%{_bindir}/%{origname} | grep -c eglQueryDeviceStringEXT || :)
+test "$eglq" -ge 1
+raise=$(strings %{buildroot}%{_bindir}/%{origname} | grep -c 'Raising rank of' || :)
+test "$raise" -ge 1
+libegl=$(readelf -d %{buildroot}%{_bindir}/%{origname} | grep -c 'NEEDED.*libEGL\.so' || :)
+test "$libegl" -eq 1
+
 %files -f %{origname}.lang
 %license LICENSE
 %doc README.md TODO
@@ -119,6 +147,12 @@ test "$straydot" -eq 0
 %{_metainfodir}/%{appid}.metainfo.xml
 
 %changelog
+* Tue Dec 22 2026 Erik Berg <fedora@slipsprogrammor.no> - 0.6.10-3
+- Add Patch3: report decoder factory names in the error report
+- Add Patch4 and Patch5: prefer VA decoders on the GPU GTK renders on, which
+  fixes "Failed to upload buffer" crashes mid-playback on machines with two
+  GPUs (vah264dec decoding on an Intel iGPU while GTK rendered on an Arc)
+
 * Thu Dec 17 2026 Erik Berg <fedora@slipsprogrammor.no> - 0.6.10-2
 - Update to 0.6.10
 - Patch0: rebased onto 0.6.10's resize code; the window now gets the scaled
