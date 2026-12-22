@@ -1,0 +1,51 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Erik Berg <github@slipsprogrammor.no>
+Date: Tue, 22 Dec 2026 19:25:19 +0100
+Subject: [PATCH] debug_infos: Report decoder factory names
+
+The report took the name of a freshly created element, dropped its
+last character and called that the element name. Element names come
+from the GType name in lower case, so the second VA device's decoder
+showed up as varenderd129h264dec while the factory is
+varenderD129h264dec, and GST_PLUGIN_FEATURE_RANK and gst-inspect only
+accept the latter. Instance numbers of 10 and up were also cut wrong.
+
+Use the factory name instead. This also stops the report from
+creating every decoder just to read its name.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/debug_infos.rs | 8 +-------
+ 1 file changed, 1 insertion(+), 7 deletions(-)
+
+diff --git a/src/debug_infos.rs b/src/debug_infos.rs
+index ff2b582..45646bb 100644
+--- a/src/debug_infos.rs
++++ b/src/debug_infos.rs
+@@ -103,7 +103,6 @@ fn fill_capabilities(media_type: &MediaType) -> Vec<Capability> {
+         let caps = gst::caps::Caps::from_str(&name).unwrap();
+         for factory in decoder_factories.iter() {
+             if factory.can_sink_any_caps(&caps) {
+-                let f = factory.create().build().unwrap();
+                 let rank: i32 = factory.rank().into_glib();
+                 let hardware = factory
+                     .metadata(gst::ELEMENT_METADATA_KLASS)
+@@ -111,14 +110,9 @@ fn fill_capabilities(media_type: &MediaType) -> Vec<Capability> {
+                     .split('/')
+                     .collect::<Vec<&str>>()
+                     .contains(&"Hardware");
+-                let mut element_name = f.name().to_string();
+-                element_name.pop();
+-                if element_name.ends_with('-') {
+-                    element_name.pop();
+-                }
+                 decoders.push(Capability {
+                     name: codec.name.to_string(),
+-                    gst_element_name: element_name,
++                    gst_element_name: factory.name().to_string(),
+                     rank,
+                     hardware,
+                 });
+-- 
+2.56.1
+
