@@ -1,0 +1,53 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Erik Berg <github@slipsprogrammor.no>
+Date: Tue, 22 Dec 2026 21:06:23 +0100
+Subject: [PATCH 2/2] va_device: Raise VA decoders on the GL device to
+ primary+1
+
+The va plugin registers decoders on every node but the first one rank
+lower, so varenderD129h264dec gets PRIMARY, the same as avdec_h264.
+decodebin3 breaks the tie by name and picks avdec_h264, so lowering
+the other GPU's decoders alone left playback on software decoding
+instead of the GL device.
+
+Give decoders on the GL device the rank the first node's decoders
+get, PRIMARY + 1, when they are below it.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/va_device.rs | 12 ++++++++++--
+ 1 file changed, 10 insertions(+), 2 deletions(-)
+
+diff --git a/src/va_device.rs b/src/va_device.rs
+index 5edc8f6..b75e5e6 100644
+--- a/src/va_device.rs
++++ b/src/va_device.rs
+@@ -6,8 +6,9 @@
+ // first node therefore always wins, even when GTK renders on the other one.
+ // Frames then cannot be shared as DMABuf and get mapped through the CPU on
+ // their way to GL, which is slow and fails on some drivers ("Failed to upload
+-// buffer"). Lowering the rank of decoders on other GPUs to MARGINAL makes
+-// decodebin3 pick a decoder on the GL device, or a software decoder, first.
++// buffer"). Raising decoders on the GL device to PRIMARY + 1 and lowering
++// those on other GPUs to MARGINAL makes decodebin3 pick a decoder on the GL
++// device first, then a software decoder.
+ //
+ // EGL and the GDK EGL getters are reached through extern blocks, so this adds
+ // no crates: libgtk-4 is already linked, and libEGL is linked here.
+@@ -48,6 +49,13 @@ pub fn prefer_va_decoders_on_gl_device(gl_context: &gdk::GLContext) {
+         }
+         let device_path = element.property::<Option<String>>("device-path");
+         if device_path.as_deref() == Some(gl_node.as_str()) {
++            // Decoders on any node but the first are registered one rank
++            // lower (PRIMARY for H.264), which ties with avdec_h264, and the
++            // tie goes to avdec_h264 by name. Give them the first node's rank.
++            if factory.rank() < gst::Rank::PRIMARY + 1 {
++                gst::info!(CAT, "Raising rank of {} on {} to primary+1", factory.name(), gl_node);
++                factory.set_rank(gst::Rank::PRIMARY + 1);
++            }
+             continue;
+         }
+         gst::info!(
+-- 
+2.56.1
+
