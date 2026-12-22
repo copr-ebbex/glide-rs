@@ -1,0 +1,51 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Erik Berg <github@slipsprogrammor.no>
+Date: Tue, 22 Dec 2026 23:02:10 +0100
+Subject: [PATCH] Skip files that don't exist when opening them
+
+A mistyped file name on the command line went to filesrc as is. It
+failed with "No such file", which only reached the GStreamer log, and
+GstPlay reported a generic "Failed to play". Glide then wrote an error
+report and showed the error dialog as if playback had crashed.
+
+Check local files before adding them to the playlist, and print
+"glide: <path>: No such file" for each missing one. Quit if none are
+left.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/main.rs | 11 ++++++++++-
+ 1 file changed, 10 insertions(+), 1 deletion(-)
+
+diff --git a/src/main.rs b/src/main.rs
+index 2f0b540..b6e5aeb 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -875,7 +875,11 @@ impl VideoPlayer {
+     pub fn open_files(&mut self, files: &[gio::File]) {
+         let mut playlist = vec![];
+         for file in files {
+-            let uri = if let Some(_path) = file.path() {
++            let uri = if let Some(path) = file.path() {
++                if !file.query_exists(gio::Cancellable::NONE) {
++                    eprintln!("glide: {}: No such file", path.display());
++                    continue;
++                }
+                 Some(std::string::String::from(file.uri().as_str()))
+             } else {
+                 // Gio built an invalid URI, so try to find the original CLI
+@@ -891,6 +895,11 @@ impl VideoPlayer {
+             }
+         }
+ 
++        if playlist.is_empty() {
++            self.quit();
++            return;
++        }
++
+         self.player.load_playlist(playlist);
+     }
+ 
+-- 
+2.56.1
+
