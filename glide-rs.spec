@@ -3,7 +3,7 @@
 
 Name:           glide-rs
 Version:        0.6.10
-Release:        3%{?dist}
+Release:        4%{?dist}
 Summary:        Minimalistic media player based on GStreamer and GTK4
 
 License:        MIT
@@ -33,6 +33,12 @@ Patch3:         0004-debug_infos-Report-decoder-factory-names.patch
 # decoders by it. Exported from the fix/va-decoder-gl-device-ffi branch.
 Patch4:         0005-channel_player-Prefer-VA-decoders-on-the-GL-device.patch
 Patch5:         0006-va_device-Raise-VA-decoders-on-the-GL-device-to-prim.patch
+# Dead code: gtk4paintablesink ignores GstVideoOverlay, and with no frame
+# the update logged two CRITICALs at startup. Branch fix/remove-render-rectangle.
+Patch6:         0007-Remove-render-rectangle-updates.patch
+# A missing file on the command line opened the crash dialog; report it on
+# stderr and skip it instead. Branch fix/missing-file-arg.
+Patch7:         0008-Skip-files-that-don-t-exist-when-opening-them.patch
 
 BuildRequires:  cargo-rpm-macros >= 24
 BuildRequires:  meson
@@ -138,6 +144,12 @@ test "$raise" -ge 1
 libegl=$(readelf -d %{buildroot}%{_bindir}/%{origname} | grep -c 'NEEDED.*libEGL\.so' || :)
 test "$libegl" -eq 1
 
+# Patch6: the render rectangle code is gone
+gone=$(cat src/*.rs | grep -c update_render_rectangle || :)
+test "$gone" -eq 0
+# Patch7: local files are checked before they reach the playlist
+grep -q 'query_exists' src/main.rs
+
 %files -f %{origname}.lang
 %license LICENSE
 %doc README.md TODO
@@ -147,6 +159,12 @@ test "$libegl" -eq 1
 %{_metainfodir}/%{appid}.metainfo.xml
 
 %changelog
+* Tue Dec 22 2026 Erik Berg <fedora@slipsprogrammor.no> - 0.6.10-4
+- Add Patch6: drop the render rectangle updates, which did nothing and
+  logged two CRITICALs at every startup
+- Add Patch7: report a file given on the command line that does not exist,
+  instead of opening the crash dialog
+
 * Tue Dec 22 2026 Erik Berg <fedora@slipsprogrammor.no> - 0.6.10-3
 - Add Patch3: report decoder factory names in the error report
 - Add Patch4 and Patch5: prefer VA decoders on the GPU GTK renders on, which

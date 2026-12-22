@@ -1,0 +1,109 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Erik Berg <github@slipsprogrammor.no>
+Date: Tue, 22 Dec 2026 22:58:56 +0100
+Subject: [PATCH] Remove render rectangle updates
+
+update_render_rectangle() ran on every invalidate-size of the
+paintable and passed its intrinsic size to the overlay renderer. The
+renderer's GstVideoOverlay is the playbin pipeline, which forwards the
+call to the sink, and gtk4paintablesink doesn't implement the
+interface, so the rectangle was never used.
+
+When the paintable has no frame, its intrinsic height is 0, and
+gst_video_center_rect() logged two CRITICALs at every startup.
+
+Drop the function, the invalidate-size handler and the stored
+renderer.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/channel_player.rs | 22 +---------------------
+ src/main.rs           |  5 -----
+ 2 files changed, 1 insertion(+), 26 deletions(-)
+
+diff --git a/src/channel_player.rs b/src/channel_player.rs
+index 24f8d94..d7f2d3e 100644
+--- a/src/channel_player.rs
++++ b/src/channel_player.rs
+@@ -1,6 +1,5 @@
+ extern crate gstreamer as gst;
+ extern crate gstreamer_play as gst_play;
+-extern crate gstreamer_video as gst_video;
+ extern crate gtk4 as gtk;
+ extern crate serde_json;
+ extern crate sha2;
+@@ -14,7 +13,6 @@ use crate::gio::prelude::ApplicationExt;
+ use crate::gio::prelude::FileExt;
+ use crate::gio::prelude::OutputStreamExt;
+ use crate::gst_play::prelude::PlayStreamInfoExt;
+-use crate::gtk::prelude::PaintableExt;
+ use async_lock::OnceCell as AsyncOnceCell;
+ use gio::prelude::{ActionGroupExt, ActionMapExt};
+ use graphviz_rust::{
+@@ -92,7 +90,6 @@ pub enum PlayerEvent {
+ #[derive(Clone)]
+ pub struct ChannelPlayer {
+     player: gst_play::Play,
+-    renderer: gst_play::PlayVideoOverlayVideoRenderer,
+     gtksink: gst::Element,
+     cache_dir_path: Option<path::PathBuf>,
+     gtk_app: adw::Application,
+@@ -461,7 +458,7 @@ impl ChannelPlayer {
+ 
+         let renderer = gst_play::PlayVideoOverlayVideoRenderer::with_sink(&sink);
+ 
+-        let player = gst_play::Play::new(Some(renderer.clone().upcast::<gst_play::PlayVideoRenderer>()));
++        let player = gst_play::Play::new(Some(renderer.upcast::<gst_play::PlayVideoRenderer>()));
+ 
+         // Get position updates every 100ms.
+         let mut config = player.config();
+@@ -612,7 +609,6 @@ impl ChannelPlayer {
+ 
+         let result = Self {
+             player,
+-            renderer,
+             gtksink,
+             cache_dir_path: cache_dir_path.map(|d| d.to_path_buf()),
+             gtk_app,
+@@ -654,22 +650,6 @@ impl ChannelPlayer {
+         self.gtksink.property::<gdk::Paintable>("paintable")
+     }
+ 
+-    pub fn update_render_rectangle(&self, p: &gdk::Paintable) {
+-        if let Some(video_track) = self.player.current_video_track() {
+-            let (width, height) = (p.intrinsic_width(), p.intrinsic_height());
+-            let (x, y) = (0, 0);
+-            let rect = gst_video::VideoRectangle::new(x, y, width, height);
+-
+-            let video_width = video_track.width();
+-            let video_height = video_track.height();
+-            let src_rect = gst_video::VideoRectangle::new(0, 0, video_width, video_height);
+-
+-            let rect = gst_video::center_video_rectangle(&src_rect, &rect, true);
+-            self.renderer.set_render_rectangle(rect.x, rect.y, rect.w, rect.h);
+-            self.renderer.expose();
+-        }
+-    }
+-
+     pub fn load_uri(&self, uri: &str) {
+         self.player.set_property("uri", uri);
+     }
+diff --git a/src/main.rs b/src/main.rs
+index 2f0b540..6c4b2b3 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -517,11 +517,6 @@ impl VideoPlayer {
+         });
+ 
+         let paintable = self.player.paintable();
+-        paintable.connect_invalidate_size(|p| {
+-            with_video_player!(video_player {
+-                video_player.player.update_render_rectangle(p);
+-            })
+-        });
+         self.ui_context.set_video_paintable(&paintable);
+ 
+         self.ui_context.set_volume_value_changed_callback(|value| {
+-- 
+2.56.1
+
